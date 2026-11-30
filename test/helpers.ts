@@ -1,6 +1,16 @@
 // Shared helpers for the worker tests: signing grants and fake bindings.
 import { vi } from "vitest";
-import { CLAIMS, KEY_ID, PRIVATE_JWK, PUBLIC_JWK, SERVICE_SECRET, STORAGE_KEY } from "./grant-vector";
+import { CLAIMS, KEY_ID, PUBLIC_JWK, SERVICE_SECRET, STORAGE_KEY } from "./grant-vector";
+
+// A fresh key pair for grants the tests sign themselves (made per run, never stored).
+export const TEST_KEY_ID = "test-run-key";
+const testPair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+  "sign",
+  "verify",
+])) as CryptoKeyPair;
+export const TEST_PRIVATE_JWK = (await crypto.subtle.exportKey("jwk", testPair.privateKey)) as JsonWebKey;
+const testPublic = (await crypto.subtle.exportKey("jwk", testPair.publicKey)) as JsonWebKey;
+export const TEST_PUBLIC_JWK = { kty: "EC", crv: "P-256", x: testPublic.x, y: testPublic.y, kid: TEST_KEY_ID };
 
 export { SERVICE_SECRET };
 export const ORIGIN = "https://app.example";
@@ -36,7 +46,7 @@ export async function encryptStorageKey(storageKey: string, uploadId: string, se
 export async function signGrant(
   claims: Record<string, unknown> = {},
   header: Record<string, unknown> = {},
-  jwk: JsonWebKey = PRIVATE_JWK,
+  jwk: JsonWebKey = TEST_PRIVATE_JWK,
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const { storage_key, ...rest } = claims;
@@ -45,7 +55,7 @@ export async function signGrant(
     merged.storage_key_enc = await encryptStorageKey(String(storage_key ?? STORAGE_KEY), String(merged.jti));
   }
   const body = JSON.parse(JSON.stringify(merged));
-  const h = enc({ alg: "ES256", typ: "JWT", kid: KEY_ID, ...header });
+  const h = enc({ alg: "ES256", typ: "JWT", kid: TEST_KEY_ID, ...header });
   const p = enc(body);
   const key = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
   const sig = new Uint8Array(
@@ -54,13 +64,17 @@ export async function signGrant(
   return `${h}.${p}.${b64url(sig)}`;
 }
 
+/** Both public keys: the shared vector's and this run's test key. */
 export function keyMap(): Map<string, JsonWebKey> {
-  return new Map([[KEY_ID, PUBLIC_JWK]]);
+  return new Map<string, JsonWebKey>([
+    [KEY_ID, PUBLIC_JWK],
+    [TEST_KEY_ID, TEST_PUBLIC_JWK],
+  ]);
 }
 
 export function baseEnv(over: Record<string, unknown> = {}) {
   return {
-    GRANT_PUBLIC_KEYS: JSON.stringify([PUBLIC_JWK]),
+    GRANT_PUBLIC_KEYS: JSON.stringify([PUBLIC_JWK, TEST_PUBLIC_JWK]),
     ALLOWED_ORIGINS: ORIGIN,
     PUBLIC_BASE_URL: "https://media.example",
     BACKEND_URL: "https://api.example",

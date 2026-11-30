@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { DEPLOY_CONFIG, writeDeployConfig } from "./deploy-config.mjs";
 import { EnvFileError, parseEnvFile } from "./env-file.mjs";
 
 const SECRETS = ["MEDIA_SERVICE_SECRET", "GRANT_PUBLIC_KEYS", "ALLOWED_ORIGINS", "PUBLIC_BASE_URL", "BACKEND_URL"];
@@ -42,16 +43,26 @@ const wrangler = join(dirname(pkgPath), bin);
 
 const file = "secrets.json";
 writeFileSync(file, JSON.stringify(Object.fromEntries(SECRETS.map((k) => [k, env[k]]))), { mode: 0o600 });
+// Optional R2_BUCKET in .env replaces the bucket name in wrangler.toml for this deploy.
+let bucket;
+try {
+  bucket = writeDeployConfig("", env.R2_BUCKET ?? "");
+} catch (e) {
+  rmSync(file, { force: true });
+  fail(e.message);
+}
+console.log(`R2 bucket for this deploy: ${bucket}`);
 try {
   const r = spawnSync(
     process.execPath,
     // --env "" targets the top-level (dev) config. Extra args pass through,
     // e.g. `npm run deploy -- --dry-run`.
-    [wrangler, "deploy", "--env", "", ...domains, "--secrets-file", file, ...process.argv.slice(2)],
+    [wrangler, "deploy", "--config", DEPLOY_CONFIG, "--env", "", ...domains, "--secrets-file", file, ...process.argv.slice(2)],
     { stdio: "inherit", shell: false },
   );
   if (r.error) console.error(r.error.message);
   process.exitCode = r.status ?? 1;
 } finally {
   rmSync(file, { force: true });
+  rmSync(DEPLOY_CONFIG, { force: true });
 }

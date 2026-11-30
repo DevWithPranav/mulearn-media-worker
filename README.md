@@ -57,6 +57,7 @@ id), so a browser that decodes the token sees no path.
 | `ALLOWED_ORIGINS` | variable | Comma-separated frontend origins |
 | `PUBLIC_BASE_URL` | variable | Base of image links (`<base>/v1/media/<id>`) |
 | `BACKEND_URL` | variable | Backend base URL |
+| `R2_BUCKET` | secret or variable, optional | R2 bucket name for the deploy (scripts/deploy-config.mjs); empty = `bucket_name` in `wrangler.toml` |
 | `WORKER_DOMAIN` | variable | Custom domain (deploy `--domain`) |
 | `MEDIA_DOMAIN` | variable, optional | Second domain for image links |
 

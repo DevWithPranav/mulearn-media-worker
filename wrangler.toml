@@ -30,6 +30,18 @@ binding = "IMAGES"
 [vars]
 WEBP_QUALITY = 85
 
+# Worker logs in the Cloudflare dashboard (Workers & Pages -> worker -> Logs).
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = true
+persist = true
+
+[observability.traces]
+enabled = false
+head_sampling_rate = 1
+persist = true
+
 # ---------------- production ----------------
 [env.production]
 name = "mulearn-media-worker-prod"
@@ -44,3 +56,14 @@ binding = "IMAGES"
 
 [env.production.vars]
 WEBP_QUALITY = 85
+
+[env.production.observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = true
+persist = true
+
+[env.production.observability.traces]
+enabled = false
+head_sampling_rate = 1
+persist = true

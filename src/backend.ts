@@ -5,6 +5,10 @@ import type { Config } from "./config";
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 export type SleepLike = (ms: number) => Promise<void>;
 
+// Requests without a User-Agent are blocked by Cloudflare's Browser Integrity
+// Check when the backend's domain is behind Cloudflare.
+const USER_AGENT = "mulearn-media-worker";
+
 const COMPLETE_TIMEOUT_MS = 8_000;
 const RESOLVE_TIMEOUT_MS = 5_000;
 /** Waits before the 2nd, 3rd and 4th try of the upload-complete call. */
@@ -25,7 +29,7 @@ export interface CompleteBody {
 export type CompleteResult =
   | { ok: true }
   /** The backend refused for good (unknown/expired upload); retrying will not help. */
-  | { ok: false; rejected: true; status: number }
+  | { ok: false; rejected: true; status: number; body: string }
   /** The backend could not be reached or kept failing. */
   | { ok: false; rejected: false; detail: string };
 
@@ -46,12 +50,20 @@ export async function reportComplete(
     try {
       const res = await doFetch(`${cfg.backendUrl}/api/v1/media/internal/uploads/${uploadId}/complete/`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Media-Service-Key": cfg.serviceSecret },
+        headers: {
+          "Content-Type": "application/json",
+          "X-Media-Service-Key": cfg.serviceSecret,
+          "User-Agent": USER_AGENT,
+        },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(COMPLETE_TIMEOUT_MS),
       });
       if (res.ok) return { ok: true };
-      if (res.status < 500) return { ok: false, rejected: true, status: res.status };
+      if (res.status < 500) {
+        // Kept short and on one line: enough to tell a backend answer from a proxy/WAF page.
+        const body = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200);
+        return { ok: false, rejected: true, status: res.status, body };
+      }
       detail = `HTTP ${res.status}`;
     } catch (e) {
       detail = e instanceof Error ? e.message : String(e);
@@ -72,7 +84,7 @@ export interface ResolvedMedia {
 export async function resolveMedia(cfg: Config, mediaId: string, doFetch: FetchLike = fetch): Promise<ResolvedMedia | null> {
   const res = await doFetch(`${cfg.backendUrl}/api/v1/media/internal/${mediaId}/resolve/`, {
     method: "GET",
-    headers: { "X-Media-Service-Key": cfg.serviceSecret },
+    headers: { "X-Media-Service-Key": cfg.serviceSecret, "User-Agent": USER_AGENT },
     signal: AbortSignal.timeout(RESOLVE_TIMEOUT_MS),
   });
   if (res.status === 404) return null;

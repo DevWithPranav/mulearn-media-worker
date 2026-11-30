@@ -9,12 +9,10 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { DEPLOY_CONFIG, writeDeployConfig } from "./deploy-config.mjs";
 import { EnvFileError, parseEnvFile } from "./env-file.mjs";
 
-const SECRETS = ["JWT_SECRET", "ALLOWED_ORIGINS", "PUBLIC_BASE_URL"];
-// Needed only for the daily cleanup of unused images. Uploaded when set in .env;
-// without them the cleanup is skipped and uploads are not affected.
-const OPTIONAL_SECRETS = ["BACKEND_URL", "BACKEND_API_KEY"];
+const SECRETS = ["MEDIA_SERVICE_SECRET", "GRANT_PUBLIC_KEYS", "ALLOWED_ORIGINS", "PUBLIC_BASE_URL", "BACKEND_URL"];
 const HOSTNAME = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 
 function fail(message) {
@@ -32,6 +30,9 @@ try {
 const missing = [...SECRETS, "WORKER_DOMAIN"].filter((k) => !env[k]);
 if (missing.length) fail(`Missing in .env: ${missing.join(", ")}`);
 if (!HOSTNAME.test(env.WORKER_DOMAIN)) fail("WORKER_DOMAIN must be a plain hostname, e.g. media-worker.example.com");
+// Optional second domain for image links (e.g. media.example.com).
+if (env.MEDIA_DOMAIN && !HOSTNAME.test(env.MEDIA_DOMAIN)) fail("MEDIA_DOMAIN must be a plain hostname");
+const domains = ["--domain", env.WORKER_DOMAIN, ...(env.MEDIA_DOMAIN ? ["--domain", env.MEDIA_DOMAIN] : [])];
 
 // Locate the wrangler CLI installed in node_modules.
 const require = createRequire(import.meta.url);
@@ -41,21 +42,27 @@ const bin = typeof pkg.bin === "string" ? pkg.bin : pkg.bin.wrangler;
 const wrangler = join(dirname(pkgPath), bin);
 
 const file = "secrets.json";
-const uploaded = [...SECRETS, ...OPTIONAL_SECRETS.filter((k) => env[k])];
-if (uploaded.length < SECRETS.length + OPTIONAL_SECRETS.length) {
-  console.warn("Cleanup of unused images is off: set BACKEND_URL and BACKEND_API_KEY in .env to enable it.");
+writeFileSync(file, JSON.stringify(Object.fromEntries(SECRETS.map((k) => [k, env[k]]))), { mode: 0o600 });
+// Optional R2_BUCKET in .env replaces the bucket name in wrangler.toml for this deploy.
+let bucket;
+try {
+  bucket = writeDeployConfig("", env.R2_BUCKET ?? "");
+} catch (e) {
+  rmSync(file, { force: true });
+  fail(e.message);
 }
-writeFileSync(file, JSON.stringify(Object.fromEntries(uploaded.map((k) => [k, env[k]]))), { mode: 0o600 });
+console.log(`R2 bucket for this deploy: ${bucket}`);
 try {
   const r = spawnSync(
     process.execPath,
     // --env "" targets the top-level (dev) config. Extra args pass through,
     // e.g. `npm run deploy -- --dry-run`.
-    [wrangler, "deploy", "--env", "", "--domain", env.WORKER_DOMAIN, "--secrets-file", file, ...process.argv.slice(2)],
+    [wrangler, "deploy", "--config", DEPLOY_CONFIG, "--env", "", ...domains, "--secrets-file", file, ...process.argv.slice(2)],
     { stdio: "inherit", shell: false },
   );
   if (r.error) console.error(r.error.message);
   process.exitCode = r.status ?? 1;
 } finally {
   rmSync(file, { force: true });
+  rmSync(DEPLOY_CONFIG, { force: true });
 }

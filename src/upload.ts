@@ -205,7 +205,7 @@ async function finish(
   );
   if (!done.ok) {
     if (done.rejected) {
-      console.warn(`Backend refused upload ${grant.jti}: HTTP ${done.status}`);
+      console.warn(`Backend refused upload ${grant.jti}: HTTP ${done.status} ${done.body}`);
       return fail(409, "upload_not_accepted", "This upload can no longer be completed. Please upload again", cors);
     }
     console.error(`Upload ${grant.jti} stored but backend not told: ${done.detail}`);

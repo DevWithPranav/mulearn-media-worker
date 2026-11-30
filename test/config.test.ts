@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import worker from "../src/index";
 import { ConfigError, loadConfig } from "../src/config";
-import { PRIVATE_JWK, PUBLIC_JWK } from "./grant-vector";
-import { baseEnv, ORIGIN } from "./helpers";
+import { PUBLIC_JWK } from "./grant-vector";
+import { baseEnv, ORIGIN, TEST_PRIVATE_JWK } from "./helpers";
 
 describe("config", () => {
   it("loads a valid environment", () => {
@@ -23,7 +23,7 @@ describe("config", () => {
     ["GRANT_PUBLIC_KEYS", undefined],
     ["GRANT_PUBLIC_KEYS", "not json"],
     ["GRANT_PUBLIC_KEYS", "[]"],
-    ["GRANT_PUBLIC_KEYS", JSON.stringify([{ ...PRIVATE_JWK, kid: "k" }])], // a private key
+    ["GRANT_PUBLIC_KEYS", JSON.stringify([{ ...TEST_PRIVATE_JWK, kid: "k" }])], // a private key
     ["GRANT_PUBLIC_KEYS", JSON.stringify([{ ...PUBLIC_JWK, kid: undefined }])],
     ["GRANT_PUBLIC_KEYS", JSON.stringify([{ ...PUBLIC_JWK, crv: "P-384" }])],
     ["GRANT_PUBLIC_KEYS", JSON.stringify([PUBLIC_JWK, PUBLIC_JWK])],

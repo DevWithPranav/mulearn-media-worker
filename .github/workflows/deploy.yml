@@ -61,23 +61,27 @@ jobs:
             if [ -z "${!v}" ]; then echo "::error::$v is not set for this environment"; exit 1; fi
           done
           umask 077
-          jq -n --arg a "$MEDIA_SERVICE_SECRET" --arg b "$GRANT_PUBLIC_KEYS" --arg c "$ALLOWED_ORIGINS"                 --arg d "$PUBLIC_BASE_URL" --arg e "$BACKEND_URL"             '{MEDIA_SERVICE_SECRET: $a, GRANT_PUBLIC_KEYS: $b, ALLOWED_ORIGINS: $c, PUBLIC_BASE_URL: $d, BACKEND_URL: $e}'             > secrets.json
+          jq -n             --arg a "$MEDIA_SERVICE_SECRET" --arg b "$GRANT_PUBLIC_KEYS" --arg c "$ALLOWED_ORIGINS"             --arg d "$PUBLIC_BASE_URL" --arg e "$BACKEND_URL"             '{MEDIA_SERVICE_SECRET: $a, GRANT_PUBLIC_KEYS: $b, ALLOWED_ORIGINS: $c, PUBLIC_BASE_URL: $d, BACKEND_URL: $e}'             > secrets.json
 
       # Custom domains come from variables, not wrangler.toml: WORKER_DOMAIN (uploads
       # and images) and, optionally, MEDIA_DOMAIN (a second domain for image links).
+      # The R2 bucket name comes from R2_BUCKET (secret or variable); if it is not
+      # set, the name in wrangler.toml is used.
       - name: Deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WORKER_DOMAIN: ${{ vars.WORKER_DOMAIN }}
           MEDIA_DOMAIN: ${{ vars.MEDIA_DOMAIN }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET || vars.R2_BUCKET }}
           TARGET_ENV: ${{ github.ref_name == 'production' && 'production' || '' }}
         run: |
           if [ -z "$WORKER_DOMAIN" ]; then echo "::error::WORKER_DOMAIN is not set for this environment"; exit 1; fi
+          config=$(node scripts/deploy-config.mjs "$TARGET_ENV" "$R2_BUCKET")
           domains=(--domain "$WORKER_DOMAIN")
           if [ -n "$MEDIA_DOMAIN" ]; then domains+=(--domain "$MEDIA_DOMAIN"); fi
-          npx wrangler deploy --env "$TARGET_ENV" "${domains[@]}" --secrets-file secrets.json
+          npx wrangler deploy --config "$config" --env "$TARGET_ENV" "${domains[@]}" --secrets-file secrets.json
 
       - name: Remove secrets file
         if: always()
-        run: rm -f secrets.json
+        run: rm -f secrets.json wrangler.deploy.toml

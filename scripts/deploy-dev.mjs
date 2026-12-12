@@ -1,16 +1,16 @@
 // Local deploy of the dev worker: `npm run deploy`.
-// Reads .env, passes WORKER_DOMAIN as --domain, and uploads only the worker's
-// secrets (as JSON, so # " $ in values are not mangled by Wrangler's .env parser).
+// Reads .env, creates the R2 bucket if it does not exist yet, passes
+// WORKER_DOMAIN as --domain, and uploads only the worker's secrets (as JSON, so
+// # " $ in values are not mangled by Wrangler's .env parser).
 // CI does the same thing in .github/workflows/deploy.yml.
 //
-// Wrangler is started directly with Node (no shell), so values are passed as
-// separate arguments and are never interpreted by cmd.exe or sh.
-import { spawnSync } from "node:child_process";
+// Extra arguments go to `wrangler deploy`, e.g. `npm run deploy -- --dry-run`.
+// With --dry-run nothing is created or uploaded.
 import { readFileSync, writeFileSync, rmSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { DEPLOY_CONFIG, writeDeployConfig } from "./deploy-config.mjs";
+import { DEPLOY_CONFIG, resolveBucket, writeDeployConfig } from "./deploy-config.mjs";
+import { ensureBucket } from "./ensure-bucket.mjs";
 import { EnvFileError, parseEnvFile } from "./env-file.mjs";
+import { runWrangler } from "./wrangler.mjs";
 
 const SECRETS = ["MEDIA_SERVICE_SECRET", "GRANT_PUBLIC_KEYS", "ALLOWED_ORIGINS", "PUBLIC_BASE_URL", "BACKEND_URL"];
 const HOSTNAME = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
@@ -33,35 +33,31 @@ if (!HOSTNAME.test(env.WORKER_DOMAIN)) fail("WORKER_DOMAIN must be a plain hostn
 // Optional second domain for image links (e.g. media.example.com).
 if (env.MEDIA_DOMAIN && !HOSTNAME.test(env.MEDIA_DOMAIN)) fail("MEDIA_DOMAIN must be a plain hostname");
 const domains = ["--domain", env.WORKER_DOMAIN, ...(env.MEDIA_DOMAIN ? ["--domain", env.MEDIA_DOMAIN] : [])];
+const extraArgs = process.argv.slice(2);
+const dryRun = extraArgs.includes("--dry-run");
 
-// Locate the wrangler CLI installed in node_modules.
-const require = createRequire(import.meta.url);
-const pkgPath = require.resolve("wrangler/package.json");
-const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
-const bin = typeof pkg.bin === "string" ? pkg.bin : pkg.bin.wrangler;
-const wrangler = join(dirname(pkgPath), bin);
-
-const file = "secrets.json";
-writeFileSync(file, JSON.stringify(Object.fromEntries(SECRETS.map((k) => [k, env[k]]))), { mode: 0o600 });
 // Optional R2_BUCKET in .env replaces the bucket name in wrangler.toml for this deploy.
+// Check (and if needed create) it before anything is written or uploaded.
 let bucket;
 try {
-  bucket = writeDeployConfig("", env.R2_BUCKET ?? "");
+  bucket = resolveBucket("", env.R2_BUCKET ?? "");
+  ensureBucket(bucket, { dryRun });
 } catch (e) {
-  rmSync(file, { force: true });
   fail(e.message);
 }
-console.log(`R2 bucket for this deploy: ${bucket}`);
+
+const file = "secrets.json";
 try {
-  const r = spawnSync(
-    process.execPath,
-    // --env "" targets the top-level (dev) config. Extra args pass through,
-    // e.g. `npm run deploy -- --dry-run`.
-    [wrangler, "deploy", "--config", DEPLOY_CONFIG, "--env", "", ...domains, "--secrets-file", file, ...process.argv.slice(2)],
-    { stdio: "inherit", shell: false },
-  );
-  if (r.error) console.error(r.error.message);
+  writeFileSync(file, JSON.stringify(Object.fromEntries(SECRETS.map((k) => [k, env[k]]))), { mode: 0o600 });
+  writeDeployConfig("", env.R2_BUCKET ?? "");
+  console.log(`R2 bucket for this deploy: ${bucket}`);
+  // --env "" targets the top-level (dev) config.
+  const r = runWrangler(["deploy", "--config", DEPLOY_CONFIG, "--env", "", ...domains, "--secrets-file", file, ...extraArgs]);
+  if (r.status === null) console.error(r.output);
   process.exitCode = r.status ?? 1;
+} catch (e) {
+  console.error(e.message);
+  process.exitCode = 1;
 } finally {
   rmSync(file, { force: true });
   rmSync(DEPLOY_CONFIG, { force: true });

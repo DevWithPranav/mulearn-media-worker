@@ -22,7 +22,7 @@ compatibility_date = "2025-01-01"
 # Only this binding can read or write it.
 [[r2_buckets]]
 binding = "BUCKET"
-bucket_name = "mulearn-media"
+bucket_name = "mulearn-media-dev"
 
 [images]
 binding = "IMAGES"

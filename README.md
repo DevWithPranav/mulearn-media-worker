@@ -174,7 +174,8 @@ optional, and you can skip it.
 
 Do this list once for **dev** and once for **production**:
 
-- [ ] **1. Prepare Cloudflare:** create a private R2 bucket and turn on Images ([6.1](#61-prepare-cloudflare)).
+- [ ] **1. Prepare Cloudflare:** turn on Images. The R2 bucket is created automatically on the
+  first deploy if it doesn't exist yet ([6.1](#61-prepare-cloudflare)).
 - [ ] **2. Make the keys:** run the commands in [section 5](#5-how-to-make-the-keys).
 - [ ] **3. Set up the database:** run the SQL file ([6.2](#62-set-up-the-database)).
 - [ ] **4. Set up the backend:** add the backend settings and restart it ([6.3](#63-set-up-the-backend)).
@@ -368,15 +369,29 @@ First, write down your values. The examples below are used throughout this guide
 
 ### 6.1 Prepare Cloudflare
 
-1. **Create the bucket.** In the Cloudflare dashboard, go to **R2** → **Create bucket** and give it
-   the bucket name, for example `mulearn-media-dev`.
-2. **Make sure the bucket is private.** Open the bucket → **Settings**:
+1. **The bucket is created for you.** When you deploy ([section 7](#7-deploy-put-it-online)),
+   the deploy first checks whether a bucket with that name exists:
+   - **It exists:** it is used as it is. Nothing is changed, and no data is touched.
+   - **It doesn't exist:** a new, empty, **private** bucket with exactly that name is created.
+
+   The name comes from `R2_BUCKET` or, if that is empty, from `wrangler.toml`
+   (`mulearn-media-dev` for dev, `mulearn-media-prod` for production).
+
+   > ⚠️ **Check the name carefully.** A typo in `R2_BUCKET` creates a **new, empty** bucket with
+   > the wrong name, and the existing images then show "Not found". The deploy always prints the
+   > name it uses, for example `R2 bucket "mulearn-media-dev" exists.` If you see
+   > `Creating it...` when you expected the bucket to exist, stop and check the name.
+
+   You can still create the bucket by hand instead: **R2** → **Create bucket**.
+2. **Make sure the bucket is private.** New buckets are private by default. If you made the bucket
+   by hand, or it is an old one, open it → **Settings** and check:
    - **Public Development URL (r2.dev)** must be **Disabled**.
    - **Custom Domains** must be **empty**. The web addresses belong to the worker, not the bucket.
 3. **Turn on Images.** Go to **Images** → **Transformations**, find your domain's row and click
    **Enable**. The worker uses this to shrink and convert images.
 
-✅ **Check:** the bucket exists, r2.dev is off and the bucket has no custom domain.
+✅ **Check (after the first deploy):** the bucket exists, r2.dev is off and the bucket has no
+custom domain.
 
 ### 6.2 Set up the database
 
@@ -568,16 +583,35 @@ All three must finish without errors.
 Make sure `.env` is filled in ([6.5](#65-fill-in-the-workers-env)). Then run:
 
 ```bash
-npm run deploy -- --dry-run   # optional practice run: checks everything, uploads nothing
+npm run deploy -- --dry-run   # optional practice run: checks everything, creates and uploads nothing
 npm run deploy                # deploys the dev worker
 ```
 
 Behind the scenes, `npm run deploy`:
 
 1. reads your `.env` and stops if a required setting is missing;
-2. sends the settings to Cloudflare safely (as a temporary file that it deletes afterwards);
-3. uses your `R2_BUCKET` if you set one;
+2. **checks the R2 bucket** (`R2_BUCKET`, or `mulearn-media-dev` from `wrangler.toml`):
+   - if a bucket with that name **exists**, it is used as it is;
+   - if it **doesn't exist**, it is **created** (private);
+   - if the check fails for any other reason, for example you're not logged in or it's the wrong
+     account, the deploy **stops**, and nothing is created;
+   - in a `--dry-run`, nothing is created. It only prints whether the bucket would be created;
+3. sends the settings to Cloudflare safely (as a temporary file that it deletes afterwards);
 4. connects your `WORKER_DOMAIN` (and `MEDIA_DOMAIN`) to the worker.
+
+What you see when the bucket already exists:
+
+```
+R2 bucket "mulearn-media-dev" exists.
+R2 bucket for this deploy: mulearn-media-dev
+```
+
+And when it was missing:
+
+```
+R2 bucket "mulearn-media-dev" does not exist. Creating it...
+Created R2 bucket "mulearn-media-dev" (private: no public URL, no custom domain).
+```
 
 ### 7.4 Deploy production
 
@@ -604,8 +638,17 @@ value. To do this automatically, run this in **Git Bash** (PowerShell can't do i
 node -e "console.log(JSON.stringify(process.argv[1]))" '<paste the output of section 5, step 3>'
 ```
 
-**2. Set the production bucket name.** You can skip this if `wrangler.toml` already has the right
-name under `[env.production]`.
+**2. Make sure the production bucket exists.** This creates the bucket **only if no bucket with
+that name exists**. An existing bucket is left as it is.
+
+```bash
+node scripts/ensure-bucket.mjs production                       # uses the name in wrangler.toml (mulearn-media-prod)
+node scripts/ensure-bucket.mjs production mulearn-media-prod    # or name it yourself
+node scripts/ensure-bucket.mjs production --dry-run             # only check; create nothing
+```
+
+**Set the production bucket name.** You can skip this if `wrangler.toml` already has the right
+name under `[env.production]`. Use the same name as in the step above.
 
 ```bash
 node scripts/deploy-config.mjs production mulearn-media-prod
@@ -619,7 +662,7 @@ This creates a temporary file, `wrangler.deploy.toml`.
 npx wrangler deploy --config wrangler.deploy.toml --env production --domain media-worker.mulearn.org --domain media.mulearn.org --secrets-file secrets.json
 ```
 
-- If you skipped step 2, remove `--config wrangler.deploy.toml`.
+- If you skipped "Set the production bucket name", remove `--config wrangler.deploy.toml`.
 - If you use only one address, remove the second `--domain …`.
 - To practise first, add `--dry-run` at the end. Nothing is uploaded.
 
@@ -703,7 +746,9 @@ For **production**, add `--env production` to any `npx wrangler` command.
 | Every upload fails with **401** | The keys don't match: `GRANT_PUBLIC_KEYS` wasn't made from the backend's private key, the key name differs, or `MEDIA_SERVICE_SECRET` is different on the two sides | Check the table in [4.5](#45-values-that-must-match). Make `GRANT_PUBLIC_KEYS` again from the backend's key |
 | Every request fails with **500 server_misconfigured** | A worker setting is missing or written wrongly | Run `npx wrangler tail` or open Cloudflare → Workers → the worker → **Logs**. The log names the setting |
 | The browser shows a **CORS error** when uploading | The website's address is not in `ALLOWED_ORIGINS` | Add it exactly as it appears in the address bar, with no `/` at the end, then deploy again |
-| The deploy says **`R2 bucket '...' not found`** | Wrong bucket name, or the bucket is in another Cloudflare account | Check the name in **R2 → Overview**, and run `npx wrangler whoami` to check the account |
+| The deploy says **`Could not check R2 bucket`** | Not logged in, the login sees several accounts, or the token lacks R2 permission | Run `npx wrangler whoami`; set `CLOUDFLARE_ACCOUNT_ID` ([7.1](#71-log-in-to-cloudflare-once-per-computer)); for CI, give the token **Workers R2 Storage: Edit** |
+| The deploy says **`Creating it...`** but the bucket should already exist | A typo in `R2_BUCKET`, or you're in a different Cloudflare account | Stop. Check the name in **R2 → Overview** and run `npx wrangler whoami`. Delete the wrongly created empty bucket in **R2** |
+| The deploy says **`R2 bucket '...' not found`** | The bucket was deleted after the check, or it is in another account | Run the deploy again (it creates the bucket), and check the account with `npx wrangler whoami` |
 | The deploy fails on the **domain** | A DNS record with that name already exists | Delete that record ([6.4](#64-choose-the-web-addresses)) and deploy again |
 | The deploy says a setting **is missing in .env** | `.env` is incomplete | Fill in every required setting ([4.1](#41-required-for-a-cli-deploy)) |
 | An upload fails with **502 backend_unavailable** | The worker can't reach the backend | Check `BACKEND_URL`. It must be a public `https://` address. Then try the same upload again |
@@ -809,4 +854,6 @@ vector in `utils/tests/media_grant_vector.py`. If either side changes the format
 | `scripts/grant-public-key.mjs` | Makes `GRANT_PUBLIC_KEYS` from a key file |
 | `scripts/deploy-dev.mjs` | `npm run deploy` (dev) |
 | `scripts/deploy-config.mjs` | Puts the bucket name into a temporary deploy config |
+| `scripts/ensure-bucket.mjs` | Creates the R2 bucket only if no bucket with that name exists (tests in `test/ensure-bucket.test.ts`) |
+| `scripts/wrangler.mjs` | Runs the local Wrangler without a shell |
 | `.github/workflows/deploy.yml` | Optional CI/CD: `dev-server` branch → dev, `production` branch → production; pull requests only run the checks |

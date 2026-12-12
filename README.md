@@ -365,7 +365,7 @@ First, write down your values. The examples below are used throughout this guide
 | Image address (`MEDIA_DOMAIN`, optional) | `media-dev.example.com` | `media.example.com` |
 | Backend address | `https://api-dev.example.com` | `https://api.example.com` |
 | Website address | `https://dev.example.com` | `https://app.example.com` |
-| Key name | `media-dev-1` | `media-prod-1` |
+| Key name | `example-dev-1` | `example-prod-1` |
 
 ### 6.1 Prepare Cloudflare
 

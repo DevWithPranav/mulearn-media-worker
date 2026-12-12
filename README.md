@@ -363,8 +363,8 @@ First, write down your values. The examples below are used throughout this guide
 | Bucket name | `mulearn-media-dev` | `mulearn-media-prod` |
 | Worker address (`WORKER_DOMAIN`) | `media-worker-dev.mulearn.org` | `media-worker.mulearn.org` |
 | Image address (`MEDIA_DOMAIN`, optional) | `media-dev.mulearn.org` | `media.mulearn.org` |
-| Backend address | `https://api-dev.mulearn.org` | `https://api.mulearn.org` |
-| Website address | `https://dev.mulearn.org` | `https://app.mulearn.org` |
+| Backend address | `https://dev.mulearn.org` | `https://mulearn.org` |
+| Website address | `https://mulearn-dashboard.vercel.app/` | `https://app.mulearn.org` |
 | Key name | `media-dev-1` | `media-prod-1` |
 
 ### 6.1 Prepare Cloudflare
@@ -528,7 +528,7 @@ automatically after a push.
    | Variable | `GRANT_PUBLIC_KEYS` | from [5, step 3](#5-how-to-make-the-keys) |
    | Variable | `ALLOWED_ORIGINS` | `https://dev.mulearn.org,http://localhost:3000` |
    | Variable | `PUBLIC_BASE_URL` | `https://media-dev.mulearn.org` |
-   | Variable | `BACKEND_URL` | `https://api-dev.mulearn.org` |
+   | Variable | `BACKEND_URL` | `https://dev.mulearn.org` |
    | Variable | `WORKER_DOMAIN` | `media-worker-dev.mulearn.org` |
    | Variable | `MEDIA_DOMAIN` | `media-dev.mulearn.org` (optional) |
 

@@ -89,7 +89,11 @@ export async function resolveMedia(cfg: Config, mediaId: string, doFetch: FetchL
   });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`backend answered HTTP ${res.status}`);
-  const data = (await res.json()) as Record<string, unknown>;
+  const body = (await res.json()) as Record<string, unknown> | null;
+  // The backend wraps the fields in its usual envelope ({"response": {...}});
+  // the older flat shape is still accepted.
+  const inner = body && typeof body.response === "object" && body.response !== null ? body.response : body;
+  const data = (inner ?? {}) as Record<string, unknown>;
   if (data.status !== "ATTACHED" || data.visibility !== "PUBLIC" || typeof data.storage_key !== "string") {
     return null;
   }

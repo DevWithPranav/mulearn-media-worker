@@ -47,6 +47,18 @@ describe("GET /v1/media/:id", () => {
     expect(backend.mock.calls[0][0]).toBe(`https://api.example/api/v1/media/internal/${ID}/resolve/`);
   });
 
+  it("reads the backend's {response: {...}} envelope", async () => {
+    const { env } = setup(() =>
+      jsonResponse({
+        hasError: false, statusCode: 200, message: { general: [] },
+        response: { media_id: ID, storage_key: KEY, status: "ATTACHED", visibility: "PUBLIC", mime_type: "image/webp" },
+      }),
+    );
+    const res = await get(env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("image/webp");
+  });
+
   it("the second view comes from the edge cache (no backend, no R2)", async () => {
     const { env, backend, bucket } = setup(() => attached());
     await (await get(env)).arrayBuffer();

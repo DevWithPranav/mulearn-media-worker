@@ -48,7 +48,7 @@ You don't need to know these beforehand. Come back here whenever a word is uncle
 | **Upload pass** | A short-lived permission slip (5 minutes) that the backend gives the browser to upload **one** image. Technically it is a signed JWT, also called a *grant*. |
 | **JWT** | A standard format for signed tokens, like a ticket with a tamper-proof stamp. |
 | **Media id** | The public name of an image, like `med_Q8vK2…`. It is the only thing the browser sees. |
-| **Domain** | A web address such as `media-dev.example.org`. |
+| **Domain** | A web address such as `media.example.org`. |
 | **Cache** | A saved copy kept close to the user, so the image loads fast the next time. |
 | **dev / production** | Two separate copies of everything: **dev** for testing, **production** for real users. They use **different keys**. |
 
@@ -103,7 +103,7 @@ Three important ideas:
      "response": {
        "media_id": "med_Q8vK2…",
        "upload_id": "upl_H3pZ…",
-       "upload_url": "https://media-worker-dev.example.org/v1/uploads/upl_H3pZ…",
+       "upload_url": "https://media-worker.example.org/v1/uploads/upl_H3pZ…",
        "upload_token": "eyJhbGciOiJFUzI1NiIs…",
        "expires_in": 300,
        "max_bytes": 5242880,
@@ -129,7 +129,7 @@ Three important ideas:
     **24 hours** to save it on the IG.
 13. **The worker replies to the website:**
     ```json
-    {"media_id": "med_Q8vK2…", "url": "https://media-dev.example.org/v1/media/med_Q8vK2…",
+    {"media_id": "med_Q8vK2…", "url": "https://media.example.org/v1/media/med_Q8vK2…",
      "width": 2000, "height": 1333, "size": 184320}
     ```
     Opening `url` now shows **"Not found"**. That is expected: the image isn't on any IG yet.
@@ -140,7 +140,7 @@ Three important ideas:
     this user and is a cover (not an icon). Then it marks the image **ATTACHED** and the old cover
     **DELETING**. If any check fails, nothing in the request is saved.
 16. **Everyone who opens the IG gets the image link:**
-    `"cover_image": "https://media-dev.example.org/v1/media/med_Q8vK2…"`.
+    `"cover_image": "https://media.example.org/v1/media/med_Q8vK2…"`.
 17. **The browser loads the image from the worker.** The first time, the worker asks the backend
     "where is this image, and may I show it?" Only attached, public images are shown. After that,
     Cloudflare keeps a copy for a day, and browsers keep it for a year, so it loads fast without
@@ -209,10 +209,10 @@ Without these, the deploy stops and tells you which one is missing.
 |---|---|---|---|
 | `GRANT_PUBLIC_KEYS` | The backend's **public key**. The worker uses it to check that an upload pass is real. Safe to share. | Generate it ([5, step 3](#5-how-to-make-the-keys)) | `[{"kty":"EC","crv":"P-256","x":"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU","y":"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0","kid":"media-dev-1"}]` |
 | `MEDIA_SERVICE_SECRET` | A **shared password** between the backend and the worker. It must be the **same** on both sides. **Secret.** | Generate it ([5, step 4](#5-how-to-make-the-keys)) | `Xq3v9LmZ0pT7rB2kW5yN8cH1dJ4fG6sA0eU3iO7qR2tY5wE8zX1cV4bN7mK0lP3o` |
-| `ALLOWED_ORIGINS` | The website addresses that are allowed to upload. Separate several with commas. | Write it | `https://dev.example.org,http://localhost:3000` |
-| `PUBLIC_BASE_URL` | The start of every image link. | Write it: `https://` + your image address | `https://media-dev.example.org` |
-| `BACKEND_URL` | The backend's address, so the worker can talk to it. | Write it | `https://api-dev.example.org` |
-| `WORKER_DOMAIN` | The web address where the worker runs. | Choose it ([6.4](#64-choose-the-web-addresses)) | `media-worker-dev.example.org` |
+| `ALLOWED_ORIGINS` | The website addresses that are allowed to upload. Separate several with commas. | Write it | `https://app.example.org,http://localhost:3000` |
+| `PUBLIC_BASE_URL` | The start of every image link. | Write it: `https://` + your image address | `https://media.example.org` |
+| `BACKEND_URL` | The backend's address, so the worker can talk to it. | Write it | `https://api.example.org` |
+| `WORKER_DOMAIN` | The web address where the worker runs. | Choose it ([6.4](#64-choose-the-web-addresses)) | `media-worker.example.org` |
 | `WORKER_NAME` | The worker's name in Cloudflare. **Use the same name every time**: a new name creates a second worker. | Choose it once (lowercase letters, numbers and `-`) | `myapp-media-worker` |
 | `R2_BUCKET` | The name of the storage bucket. It is created on the first deploy if it doesn't exist ([6.1](#61-prepare-cloudflare)). | Choose it once | `myapp-media-dev` |
 | Cloudflare login | Lets Wrangler deploy to your account. Not a `.env` line. | Run `npx wrangler login` once | — |
@@ -244,8 +244,8 @@ These go in the **backend's** `.env`, not in this repository.
 |---|---|---|---|
 | `MEDIA_GRANT_PRIVATE_KEY` | The **private key** that signs upload passes. **Secret.** | Generate it ([5, step 2](#5-how-to-make-the-keys)) | `-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMG...EXAMPLE...\n-----END PRIVATE KEY-----\n` |
 | `MEDIA_GRANT_KEY_ID` | A short name for that key | Choose it. It must match the `kid` in `GRANT_PUBLIC_KEYS` | `media-dev-1` |
-| `MEDIA_WORKER_URL` | The worker's address | `https://` + `WORKER_DOMAIN` | `https://media-worker-dev.example.org` |
-| `MEDIA_PUBLIC_BASE_URL` | The start of image links | **Exactly** the same as `PUBLIC_BASE_URL` | `https://media-dev.example.org` |
+| `MEDIA_WORKER_URL` | The worker's address | `https://` + `WORKER_DOMAIN` | `https://media-worker.example.org` |
+| `MEDIA_PUBLIC_BASE_URL` | The start of image links | **Exactly** the same as `PUBLIC_BASE_URL` | `https://media.example.org` |
 | `MEDIA_SERVICE_SECRET` | The shared password | **Exactly** the same as the worker's `MEDIA_SERVICE_SECRET` | `Xq3v9LmZ0pT7rB2kW5yN8cH1dJ4fG6sA0eU3iO7qR2tY5wE8zX1cV4bN7mK0lP3o` |
 | `MEDIA_CLEANUP_DRY_RUN` | Optional. `True` = cleanup only logs and deletes nothing | `True` at first, `False` later ([6.7](#67-turn-on-automatic-cleanup)) | `True` |
 
@@ -368,10 +368,10 @@ First, write down your values. The examples below are used throughout this guide
 |---|---|---|
 | Worker name (`WORKER_NAME`) | `myapp-media-worker` | `myapp-media-worker-prod` |
 | Bucket name (`R2_BUCKET`) | `myapp-media-dev` | `myapp-media-prod` |
-| Worker address (`WORKER_DOMAIN`) | `media-worker-dev.example.org` | `media-worker.example.org` |
-| Image address (`MEDIA_DOMAIN`, optional) | `media-dev.example.org` | `media.example.org` |
-| Backend address | `https://api-dev.example.org` | `https://api.example.org` |
-| Website address | `https://dev.example.org` | `https://app.example.org` |
+| Worker address (`WORKER_DOMAIN`) | `media-worker.example.org` | same, on your production domain |
+| Image address (`MEDIA_DOMAIN`, optional) | `media.example.org` | same, on your production domain |
+| Backend address | `https://api.example.org` | same, on your production domain |
+| Website address | `https://app.example.org` | same, on your production domain |
 | Key name | `example-dev-1` | `example-prod-1` |
 
 ### 6.1 Prepare Cloudflare
@@ -413,8 +413,8 @@ database. It creates two tables, `media_asset` and `media_attachment`. Running i
    ```env
    MEDIA_GRANT_PRIVATE_KEY=-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMG...EXAMPLE...\n-----END PRIVATE KEY-----\n
    MEDIA_GRANT_KEY_ID=media-dev-1
-   MEDIA_WORKER_URL=https://media-worker-dev.example.org
-   MEDIA_PUBLIC_BASE_URL=https://media-dev.example.org
+   MEDIA_WORKER_URL=https://media-worker.example.org
+   MEDIA_PUBLIC_BASE_URL=https://media.example.org
    MEDIA_SERVICE_SECRET=Xq3v9LmZ0pT7rB2kW5yN8cH1dJ4fG6sA0eU3iO7qR2tY5wE8zX1cV4bN7mK0lP3o
    MEDIA_CLEANUP_DRY_RUN=True
    ```
@@ -431,7 +431,7 @@ database. It creates two tables, `media_asset` and `media_attachment`. Running i
 The worker needs its own web address (`WORKER_DOMAIN`).
 
 - **Use a subdomain** of a domain that is already in your Cloudflare account. For example,
-  `media-worker-dev.example.org` if `example.org` is in Cloudflare.
+  `media-worker.example.org` if `example.org` is in Cloudflare.
 - **You don't need to set up DNS yourself.** When you deploy, Cloudflare creates the address and
   its HTTPS certificate for you.
 - **The address must be unused.** In Cloudflare, go to the domain → **DNS → Records**, and make
@@ -442,8 +442,8 @@ The worker needs its own web address (`WORKER_DOMAIN`).
 
 | Choice | `WORKER_DOMAIN` | `MEDIA_DOMAIN` | `PUBLIC_BASE_URL` |
 |---|---|---|---|
-| **One address** (simplest) | `media-dev.example.org` | leave it out | `https://media-dev.example.org` |
-| Two addresses | `media-worker-dev.example.org` | `media-dev.example.org` | `https://media-dev.example.org` |
+| **One address** (simplest) | `media.example.org` | leave it out | `https://media.example.org` |
+| Two addresses | `media-worker.example.org` | `media.example.org` | `https://media.example.org` |
 
 ### 6.5 Fill in the worker's `.env`
 
@@ -454,15 +454,15 @@ committed, because git ignores it.
 # ---- Required ----
 GRANT_PUBLIC_KEYS='[{"kty":"EC","crv":"P-256","x":"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU","y":"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0","kid":"media-dev-1"}]'
 MEDIA_SERVICE_SECRET='Xq3v9LmZ0pT7rB2kW5yN8cH1dJ4fG6sA0eU3iO7qR2tY5wE8zX1cV4bN7mK0lP3o'
-ALLOWED_ORIGINS=https://dev.example.org,http://localhost:3000
-PUBLIC_BASE_URL=https://media-dev.example.org
-BACKEND_URL=https://api-dev.example.org
-WORKER_DOMAIN=media-worker-dev.example.org
+ALLOWED_ORIGINS=https://app.example.org,http://localhost:3000
+PUBLIC_BASE_URL=https://media.example.org
+BACKEND_URL=https://api.example.org
+WORKER_DOMAIN=media-worker.example.org
 WORKER_NAME=myapp-media-worker
 R2_BUCKET=myapp-media-dev
 
 # ---- Optional ----
-MEDIA_DOMAIN=media-dev.example.org
+MEDIA_DOMAIN=media.example.org
 ```
 
 Tips:
@@ -534,11 +534,11 @@ automatically after a push.
    | Secret or variable | `R2_BUCKET` | `myapp-media-dev` |
    | Variable | `WORKER_NAME` | `myapp-media-worker` |
    | Variable | `GRANT_PUBLIC_KEYS` | from [5, step 3](#5-how-to-make-the-keys) |
-   | Variable | `ALLOWED_ORIGINS` | `https://dev.example.org,http://localhost:3000` |
-   | Variable | `PUBLIC_BASE_URL` | `https://media-dev.example.org` |
-   | Variable | `BACKEND_URL` | `https://api-dev.example.org` |
-   | Variable | `WORKER_DOMAIN` | `media-worker-dev.example.org` |
-   | Variable | `MEDIA_DOMAIN` | `media-dev.example.org` (optional) |
+   | Variable | `ALLOWED_ORIGINS` | `https://app.example.org,http://localhost:3000` |
+   | Variable | `PUBLIC_BASE_URL` | `https://media.example.org` |
+   | Variable | `BACKEND_URL` | `https://api.example.org` |
+   | Variable | `WORKER_DOMAIN` | `media-worker.example.org` |
+   | Variable | `MEDIA_DOMAIN` | `media.example.org` (optional) |
 
    Do the same in a `production` environment, with the production values.
 
@@ -708,7 +708,7 @@ On Windows, type `curl.exe` instead of `curl`, and put each command on one line.
 
 ```bash
 # a) Ask for an upload pass. size_bytes = the size of photo.jpg in bytes.
-curl -X POST https://api-dev.example.org/api/v1/media/uploads/ \
+curl -X POST https://api.example.org/api/v1/media/uploads/ \
   -H "Authorization: Bearer <login token>" -H "Content-Type: application/json" \
   -d '{"purpose":"ig_cover","target_id":"<IG id>","content_type":"image/jpeg","size_bytes":245760}'
 # → copy "upload_url" and "upload_token" from the answer
@@ -719,7 +719,7 @@ curl -X PUT "<upload_url>" -H "Authorization: Bearer <upload_token>" \
 # → copy "media_id" and "url". Opening url now shows "Not found"; that is expected.
 
 # c) Put the image on the IG
-curl -X PATCH https://api-dev.example.org/api/v1/dashboard/ig/get/<IG id>/ \
+curl -X PATCH https://api.example.org/api/v1/dashboard/ig/get/<IG id>/ \
   -H "Authorization: Bearer <login token>" -H "Content-Type: application/json" \
   -d '{"cover_media_id":"<media_id>"}'
 ```
